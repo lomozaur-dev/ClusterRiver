@@ -2457,12 +2457,17 @@ try:
     tf_buttons[current_tf].setChecked(True)
     draw()
     win.show()
-    # первый скан — после показа окна, чтобы интерфейс не висел чёрным
     QtCore.QTimer.singleShot(200, run_scan)
     QtWidgets.QApplication.exec()
     print("Цикл событий завершился штатно (окно закрыто)")
-
 except Exception:
     traceback.print_exc()
 finally:
+    try:
+        timer.stop()
+        app.processEvents()
+        win.deleteLater()
+    except Exception:
+        pass
     mt5.shutdown()
+    os._exit(0)     # обходим фазу разрушения Python — там и падает
