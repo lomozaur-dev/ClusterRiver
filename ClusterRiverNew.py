@@ -1194,7 +1194,7 @@ def scan_pair(symbol, tf):
         return [], []
     levels = _scan_levels(raw, sec, step)
     info = []
-    for r in rates[:-1]:
+    for r in rates:
         t0 = int(r["time"])
         lv = levels.get(t0)
         if not lv:
@@ -1212,7 +1212,7 @@ def scan_pair(symbol, tf):
 
 def run_scan(event=None):
     global scan_alerts, scan_last_slot
-    scan_last_slot = int(time.time() // 300)
+    scan_last_slot = int(time.time() // SCAN_INTERVAL)
     print("Скан мульти-ТФ фигур по всем парам...")
     t_start = time.time()
     scan_alerts = []
@@ -2398,7 +2398,7 @@ def live_update():
     if not check_mt5():
         return
     update_positions()
-    slot = int(time.time() // 300)
+    slot = int(time.time() // SCAN_INTERVAL)
     if slot != scan_last_slot and scan_last_slot != -1:
         run_scan()
     if not pull_new_ticks():
@@ -2463,11 +2463,4 @@ try:
 except Exception:
     traceback.print_exc()
 finally:
-    try:
-        timer.stop()
-        app.processEvents()
-        win.deleteLater()
-    except Exception:
-        pass
-    mt5.shutdown()
     os._exit(0)     # обходим фазу разрушения Python — там и падает
