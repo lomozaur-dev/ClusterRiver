@@ -71,6 +71,7 @@ TREND_EMA = 20
 TREND_FLAT_PTS = 30
 SCAN_TFS = {"M1": 9, "M5": 9, "M15": 9, "M30": 9, "H1": 9}
 SCAN_INTERVAL = 300
+DRAG_SPEED = 200.0    # сколько пикселей тяги = изменение диапазона в 2 раза
 MORDA_TOL = 0.5
 MORDA_AWAY = 2.0
 MARK_OFF = 3
@@ -1752,6 +1753,62 @@ def vb_wheel(ev, _old=_vb_wheel_old):
     _old(ev)
 
 vb.wheelEvent = vb_wheel
+try:
+    LEFT_BTN = QtCore.Qt.MouseButton.LeftButton      # PyQt6
+except AttributeError:
+    LEFT_BTN = QtCore.Qt.LeftButton                  # PyQt5
+
+try:
+    EV_PRESS = QtCore.QEvent.Type.MouseButtonPress          # PyQt6
+    EV_MOVE = QtCore.QEvent.Type.MouseMove
+    EV_RELEASE = QtCore.QEvent.Type.MouseButtonRelease
+except AttributeError:
+    EV_PRESS = QtCore.QEvent.MouseButtonPress               # PyQt5
+    EV_MOVE = QtCore.QEvent.MouseMove
+    EV_RELEASE = QtCore.QEvent.MouseButtonRelease
+
+_margin_drag = {}
+
+def _ev_pos(ev):
+    p = ev.position() if hasattr(ev, "position") else ev.pos()
+    return p, p.toPoint() if hasattr(p, "toPoint") else p
+
+def _plot_right_px():
+    """Левая граница зоны: правый край области свечей (начало оси цены)."""
+    r = vb.sceneBoundingRect()
+    return glw.mapFromScene(QtCore.QPointF(r.right(), 0)).x()
+
+class _MarginDragFilter(QtCore.QObject):
+    """Зажатая ЛКМ в зоне от оси цены до края окна — масштаб по оси цены."""
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == EV_PRESS:
+            if ev.button() != LEFT_BTN:
+                return False
+            p, ip = _ev_pos(ev)
+            if p.x() < _plot_right_px():
+                return False
+            v = vb.mapSceneToView(glw.mapToScene(ip))
+            _margin_drag.update(y0=p.y(), p0=v.y(), r0=vb.viewRange()[1])
+            glw.viewport().grabMouse()      # пока тянем — события только к фильтру
+            return True
+        if t == EV_MOVE and _margin_drag:
+            p, ip = _ev_pos(ev)
+            d = _margin_drag["y0"] - p.y()             # вверх — плюс
+            f = 2.0 ** (-d / DRAG_SPEED)               # вверх -> приближение
+            lo, hi = _margin_drag["r0"]
+            p0 = _margin_drag["p0"]
+            vb.setYRange(p0 - (p0 - lo) * f, p0 + (hi - p0) * f, padding=0)
+            return True
+        if t == EV_RELEASE and _margin_drag:
+            _margin_drag.clear()
+            glw.viewport().releaseMouse()
+            return True
+        return False
+
+_margin_filter = _MarginDragFilter()
+glw.viewport().installEventFilter(_margin_filter)
+
 
 
 # ---- верхняя строка: выбор пары + кнопки ТФ ----
